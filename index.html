@@ -246,7 +246,8 @@ body.av .app{display:block}body.av form#f,body.av #fit,body.av #reg{display:none
 <h3>User bill<span style="font-weight:400;color:var(--mute)"> — pick one user and download their bill for the month above</span></h3><div class="regbar"><label>User<select id="aru"></select></label><button type="button" id="aubill">Download user bill (image)</button></div>
 <h3>Users</h3><div class="tw"><table><thead><tr><th>Name / email</th><th>Role</th><th>Status</th><th>Licenses</th><th>Paid licenses</th><th>Paid (TZS)</th><th>Pay at month end</th><th>Owes (TZS)</th><th></th></tr></thead><tbody id="ub"></tbody></table></div>
 <h3>Payments</h3><div class="tw"><table><thead><tr><th>Date</th><th>User</th><th>License no.</th><th>Amount (TZS)</th><th>Status</th><th>Phone</th><th></th></tr></thead><tbody id="bb"></tbody></table></div>
-<h3>Price</h3><div class="regbar"><label>Price per license (TZS)<input id="pp" type="number" min="0"></label><button type="button" id="ps">Save price</button></div><p class="hint" id="am"></p>
+<h3>Price</h3><div class="regbar"><label>Price per license (TZS)<input id="pp" type="number" min="0"></label><button type="button" id="ps">Save price</button></div>
+<div class="regbar"><label>Price per license for pay-at-month-end users (TZS)<input id="pp2" type="number" min="0"></label><button type="button" id="ps2b">Save month-end price</button></div><p class="hint" id="am"></p>
 </section>
 </main>
 </div>
@@ -385,7 +386,7 @@ function mlabel(k){var p=k.split('-');return MN[+p[1]-1]+' '+p[0]}
 function mk(s){var d=new Date(s);return d.getFullYear()+'-'+pad(d.getMonth()+1)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function fmt(n){return Number(n||0).toLocaleString('en-US')}
-var me=null,prof=null,lic=[],bills=[],P=[],AB=[],PY=[],pmap={},cfg={price:6000,size:5};
+var me=null,prof=null,lic=[],bills=[],P=[],AB=[],PY=[],pmap={},cfg={price:6000,later:10000,size:5};
 var OWNER='255djackson@gmail.com';
 function isAdmin(){return !!prof&&prof.role==='admin'&&!!me&&(me.email||'').toLowerCase()===OWNER}
 var sel=$('rm');
@@ -393,7 +394,7 @@ function lm(t,ok){var e=$('lmsg');e.textContent=t||'';e.className='lmsg'+(ok?' o
 // ---- data ----
 async function refresh(){
   var p=await sb.from('profiles').select('*').eq('id',me.id).maybeSingle();prof=p.data;
-  var s=await sb.from('settings').select('*');(s.data||[]).forEach(function(r){if(r.key==='price_per_license')cfg.price=+r.value;if(r.key==='batch_size')cfg.size=+r.value});
+  var s=await sb.from('settings').select('*');(s.data||[]).forEach(function(r){if(r.key==='price_per_license')cfg.price=+r.value;if(r.key==='pay_later_price')cfg.later=+r.value;if(r.key==='batch_size')cfg.size=+r.value});
   var l=await sb.from('licenses').select('*').order('made_at',{ascending:false}).limit(1000);lic=l.data||[];
   var b=await sb.from('bills').select('*').order('created_at',{ascending:false});bills=b.data||[];
   if(isAdmin()){var a=await sb.from('profiles').select('*').order('created_at');P=a.data||[];pmap={};P.forEach(function(u){pmap[u.id]=u.full_name||u.email});AB=bills;var y=await sb.from('payments').select('*').order('created_at',{ascending:false}).limit(500);PY=y.data||[]}
@@ -421,7 +422,7 @@ $('save').onclick=function(){var m=$('msg');doSave().then(function(){var u=$('fo
 function drawBlk(){var b=$('blk');if(!prof){b.style.display='none';return}
   if(prof.status==='blocked'){b.className='blk bad';b.innerHTML='<b>Your account is blocked.</b> Contact the administrator.'}
   else if(isAdmin()){b.className='blk';b.textContent='Administrator account: downloads are free.'}
-  else if(prof.pay_later){b.className='blk';b.textContent='Your account pays at the end of the month. Downloads are free now. Each license is TZS '+fmt(cfg.price)+'.'}
+  else if(prof.pay_later){b.className='blk';b.textContent='Your account pays at the end of the month. Downloads are free now. Each license is TZS '+fmt(cfg.later)+'.'}
   else{b.className='blk';b.textContent='Each license costs TZS '+fmt(cfg.price)+'. You pay by mobile money when you press Download.'}
   b.style.display='block'}
 function monthRows(m){return lic.filter(function(r){return mk(r.made_at)===m})}
@@ -448,7 +449,7 @@ function drawAdmin(){var cm=today().slice(0,7),cnt={},ow={},pc={},pa={},mo={},bm
     return '<tr><td>'+esc(u.full_name)+'<br><small>'+esc(u.email)+'</small></td><td>'+u.role+'</td><td><span class="pill '+(u.status==='active'?'ok':'bad')+'">'+u.status+'</span></td><td>'+(cnt[u.id]||0)+'</td><td>'+(pc[u.id]||0)+'</td><td>'+fmt(pa[u.id])+'</td><td>'+(self||adm?(u.pay_later?'Yes':'No'):'<label style="display:inline-flex;gap:6px;align-items:center;white-space:nowrap;margin:0"><input type="checkbox" data-act="pl" data-u="'+u.id+'"'+(u.pay_later?' checked':'')+'> Yes</label>')+'</td><td>'+fmt(ow[u.id])+'</td><td>'+(self||adm?'':(ow[u.id]?'<button type="button" data-act="settle" data-u="'+u.id+'">Mark settled</button>':''))+'<button type="button" class="alt" data-act="bill" data-u="'+u.id+'">Bill image</button>'+(self?'':'<button type="button" class="alt" data-act="st" data-u="'+u.id+'" data-v="'+(u.status==='active'?'blocked':'active')+'">'+(u.status==='active'?'Block':'Unblock')+'</button>')+'</td></tr>'}).join('');
   $('bb').innerHTML=PY.map(function(y){return '<tr><td>'+new Date(y.created_at).toLocaleString()+'</td><td>'+esc(pmap[y.user_id]||'')+'</td><td>'+esc(y.license_no)+'</td><td>'+fmt(y.amount)+'</td><td><span class="pill '+(y.status==='completed'?'ok':'bad')+'">'+y.status+'</span></td><td>'+esc(y.phone)+'</td><td></td></tr>'}).join('')||'<tr><td colspan="7">No payments yet.</td></tr>';
   fillAru();
-  if(document.activeElement!==$('pp'))$('pp').value=cfg.price;if(!$('arm').options.length)fillArm()}
+  if(document.activeElement!==$('pp'))$('pp').value=cfg.price;if(document.activeElement!==$('pp2'))$('pp2').value=cfg.later;if(!$('arm').options.length)fillArm()}
 $('adm').onclick=async function(e){var t=e.target.closest('button[data-act]');if(!t)return;await admAct(t)};
 $('adm').onchange=async function(e){var t=e.target.closest('input[data-act="pl"]');if(!t)return;t.dataset.v=t.checked?'1':'0';await admAct(t)};
 async function admAct(t){var a=t.dataset.act,m=$('am');t.disabled=true;
@@ -530,6 +531,8 @@ async function userBill(uid){
 $('aubill').onclick=async function(){var b=$('aubill');b.disabled=true;try{await userBill($('aru').value)}finally{b.disabled=false}};
 $('ps').onclick=async function(){var v=parseInt($('pp').value,10),m=$('am');if(!(v>=0)){m.textContent='Enter a valid price.';return}
   var r=await sb.from('settings').update({value:String(v)}).eq('key','price_per_license');m.textContent=r.error?'Error: '+r.error.message:'Price saved. It applies to new bills.';await refresh()};
+$('ps2b').onclick=async function(){var v=parseInt($('pp2').value,10),m=$('am');if(!(v>=0)){m.textContent='Enter a valid price.';return}
+  var r=await sb.from('settings').update({value:String(v)}).eq('key','pay_later_price');m.textContent=r.error?'Error: '+r.error.message:'Month-end price saved. It applies to new licenses.';await refresh()};
 $('admBtn').onclick=function(){document.body.classList.add('av');fillArm();window.scrollTo(0,0)};
 $('backLic').onclick=function(){document.body.classList.remove('av');fit()};
 // ---- sign in / sign up ----
