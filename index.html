@@ -93,7 +93,10 @@ body:not(.in) .app{display:none}body.in #login{display:none}
 #login .lc{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:22px;width:100%;max-width:360px}
 #login button{width:100%;margin-top:6px}
 .who{display:flex;gap:8px;align-items:center;justify-content:space-between;margin:0 0 10px;font-size:13px;color:var(--mute)}.who button{padding:4px 10px;font-size:12px}
-.wm{position:absolute;inset:0;z-index:5;pointer-events:none;background-repeat:repeat}
+.wm{position:absolute!important;inset:0!important;z-index:5!important;pointer-events:none!important;background-repeat:repeat;display:block!important;visibility:visible!important;opacity:1!important}
+.sheet::after{content:"";position:absolute;inset:0;z-index:6;pointer-events:none;background-image:var(--wm2,none);background-repeat:repeat}
+.sheet.nowm::after{display:none!important}
+#fit.wmtamper{filter:blur(30px);opacity:.15}
 .sheet,.sheet *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}.sheet img{pointer-events:none;-webkit-user-drag:none}
 #fit.hide{filter:blur(30px);opacity:.15}
 @media print{html{display:none!important}}
@@ -318,7 +321,7 @@ function capture(){
         var sh=d.querySelector('.sheet'),b=d.body;
         b.innerHTML='';b.style.cssText='margin:0;padding:0;background:#fff;display:block';
         d.documentElement.style.cssText='padding:0';
-        sh.style.boxShadow='none';var w=sh.querySelector('.wm');if(w)w.remove();b.appendChild(sh);
+        sh.style.boxShadow='none';sh.classList.add('nowm');var w=sh.querySelector('.wm');if(w)w.remove();b.appendChild(sh);
       }
     });
   });
@@ -554,9 +557,47 @@ $('lb').onclick=async function(){var email=$('lu').value.trim(),pw=$('lp').value
   }catch(e){lm('Connection problem. Check your internet.')}
   $('lb').disabled=false};
 ['lu','lp','ln'].forEach(function(i){$(i).addEventListener('keydown',function(e){if(e.key==='Enter')$('lb').click()})});
-function setWm(u){var t='ON PROGRESS';
-  var svg='<svg xmlns="http://www.w3.org/2000/svg" width="380" height="230"><text x="190" y="115" transform="rotate(-28 190 115)" text-anchor="middle" font-family="Arial" font-size="24" font-weight="700" fill="#14202e" fill-opacity="0.2">'+t+'</text></svg>';
-  $('wm').style.backgroundImage='url("data:image/svg+xml,'+encodeURIComponent(svg)+'")'}
+var WM_A='',WM_B='',wmTimer=0,wmObs=null;
+function wmUrl(w,h,inner){return 'url("data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="'+w+'" height="'+h+'">'+inner+'</svg>')+'")'}
+function setWm(u){
+  var who=esc(String(u||'')),day=new Date().toISOString().slice(0,10);
+  // layer 1: big "ON PROGRESS" with a white outline (readable on dark and light) and fine wavy lines behind it
+  var a='<path d="M0 60 Q52 10 105 60 T210 60 T315 60 T420 60" fill="none" stroke="#14202e" stroke-opacity=".14" stroke-width="1.4"/>'+
+        '<path d="M0 190 Q52 140 105 190 T210 190 T315 190 T420 190" fill="none" stroke="#b00020" stroke-opacity=".14" stroke-width="1.4"/>'+
+        '<text x="210" y="125" transform="rotate(-30 210 125)" text-anchor="middle" font-family="Arial,sans-serif" font-size="44" font-weight="900" letter-spacing="2" paint-order="stroke" stroke="#fff" stroke-opacity=".75" stroke-width="4" fill="#14202e" fill-opacity=".30">ON PROGRESS</text>';
+  WM_A=wmUrl(420,250,a);
+  // layer 2: crossing angle, tied to this account and date, so a leaked screenshot can be traced
+  var lbl='NOT VALID · '+who+' · '+day,est=lbl.length*10.5,
+      tw=Math.ceil(est*0.87+50),th=Math.ceil(est*0.5+70),
+      b='<text x="'+tw/2+'" y="'+th/2+'" transform="rotate(30 '+tw/2+' '+th/2+')" text-anchor="middle" font-family="Arial,sans-serif" font-size="17" font-weight="700" paint-order="stroke" stroke="#fff" stroke-opacity=".7" stroke-width="3" fill="#b00020" fill-opacity=".34">'+lbl+'</text>';
+  WM_B=wmUrl(tw,th,b);
+  applyWm();startWmGuard()}
+function applyWm(){
+  var sh=document.querySelector('.sheet');if(!sh||!WM_A)return;
+  var w=document.getElementById('wm');
+  if(!w||w.parentNode!==sh){if(w)w.remove();w=document.createElement('div');w.className='wm';w.id='wm';sh.insertBefore(w,sh.firstChild)}
+  w.setAttribute('style','background-image:'+WM_A);
+  sh.style.setProperty('--wm2',WM_B)}
+function wmBad(){
+  var sh=document.querySelector('.sheet'),w=document.getElementById('wm');if(!sh||!WM_A)return false;
+  if(!w||w.parentNode!==sh)return true;
+  var c=getComputedStyle(w);
+  if(c.display==='none'||c.visibility!=='visible'||+c.opacity<.99||c.backgroundImage==='none')return true;
+  var d=getComputedStyle(sh,'::after');
+  if(d.content==='none'||d.display==='none'||d.visibility!=='visible'||+d.opacity<.99||d.backgroundImage==='none')return true;
+  if(+getComputedStyle(sh).opacity<.99||getComputedStyle(sh).visibility!=='visible')return true;
+  return false}
+function wmCheck(){
+  if(!document.body.classList.contains('in')||!WM_A)return;
+  var bad=wmBad();if(bad){applyWm();bad=wmBad()}
+  var f=document.getElementById('fit');if(f)f.classList.toggle('wmtamper',bad)}
+function startWmGuard(){
+  if(!wmObs){
+    wmObs=new MutationObserver(function(){clearTimeout(wmTimer);wmTimer=setTimeout(wmCheck,120)});
+    wmObs.observe(document.getElementById('scaler'),{childList:true,subtree:true,attributes:true,attributeFilter:['style','class','id','hidden']});
+    wmObs.observe(document.head,{childList:true,subtree:true,characterData:true,attributes:true});
+    setInterval(wmCheck,1500)}
+  wmCheck()}
 async function begin(user){me=user;await refresh();
   if(!prof){lm('Your profile could not be loaded. Please sign in again.');await sb.auth.signOut();return}
   $('who').textContent=(prof.full_name||me.email)+(isAdmin()?' (admin)':'');$('admBtn').style.display=isAdmin()?'inline-block':'none';$('save').style.display=isAdmin()?'':'none';
