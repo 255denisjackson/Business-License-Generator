@@ -390,6 +390,7 @@ function mk(s){var d=new Date(s);return d.getFullYear()+'-'+pad(d.getMonth()+1)}
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
 function fmt(n){return Number(n||0).toLocaleString('en-US')}
 var me=null,prof=null,lic=[],bills=[],P=[],AB=[],PY=[],pmap={},cfg={price:6000,later:10000,size:5};
+var paidFor=null; // set when a mobile-money payment completes, so the paid license can be saved
 var OWNER='255djackson@gmail.com';
 function isAdmin(){return !!prof&&prof.role==='admin'&&!!me&&(me.email||'').toLowerCase()===OWNER}
 var sel=$('rm');
@@ -411,12 +412,21 @@ function fillFor(){var el=$('forU'),fs=$('fsFor'),keep=el.value;
 var SAME_KEYS=['tin','owner','biz','type','issue','expiry'];
 function norm(v){return v==null?'':String(v).trim()}
 function sameAsSaved(d){return SAME_KEYS.every(function(k){return norm(d[k])===norm(k==='issue'||k==='expiry'?(val(k)||''):val(k))})}
+function sig(){return SAME_KEYS.map(function(k){return norm(val(k))}).join('|')}
 async function doSave(){
   if(!me||!prof)throw new Error('Please sign in first.');
   if(prof.status==='blocked')throw new Error('Your account is blocked until your payment is confirmed.');
   var row={license_no:val('no').trim(),tin:val('tin'),owner:val('owner').trim(),biz:val('biz'),type:val('type'),issue:val('issue')||null,expiry:val('expiry')||null,hc:hc};
   if(isAdmin()&&$('forU').value)row.user_id=$('forU').value;
   if(!row.license_no||!row.owner)throw new Error('Fill in the license number and the name first.');
+  if(!isAdmin()&&!prof.pay_later){
+    // regular users: a license may only be saved after it has been paid for
+    var paidNow=paidFor&&paidFor.no===row.license_no&&paidFor.sig===sig();
+    if(!paidNow){
+      var x0=await sb.from('licenses').select('license_no').eq('license_no',row.license_no).maybeSingle();
+      if(!x0.data)throw new Error('Payment is required before saving. Press Download to pay for this license first.');
+    }
+  }
   var r=await sb.from('licenses').insert(row);
   if(r.error){
     if(r.error.code==='23505'){
@@ -682,7 +692,7 @@ function openPay(res,rej){
     if(stopped)return;
     if(n>40){go.disabled=false;stage='ask';show('Time is up. If money was taken, wait one minute and press Pay again.');return}
     var r=await sb.functions.invoke('pay',{body:{action:'check',order_id:oid}});var d=r.data||{};
-    if(d.status==='completed'){stage='done';$('pt').textContent='Payment received';$('ps2').textContent='Thank you. Press the button to download your license.';$('pf').style.display='none';go.disabled=false;go.textContent='Download now';show('');return}
+    if(d.status==='completed'){stage='done';paidFor={no:val('no').trim(),sig:sig()};$('pt').textContent='Payment received';$('ps2').textContent='Thank you. Press the button to download your license.';$('pf').style.display='none';go.disabled=false;go.textContent='Download now';show('');return}
     if(d.status==='failed'){go.disabled=false;stage='ask';show('The payment failed or was cancelled. Try again.');return}
     timer=setTimeout(function(){poll(n+1)},4000)}
 }
