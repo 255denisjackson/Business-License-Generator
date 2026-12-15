@@ -408,6 +408,9 @@ function fillFor(){var el=$('forU'),fs=$('fsFor'),keep=el.value;
   fs.style.display=isAdmin()?'':'none';if(!isAdmin())return;
   el.innerHTML='<option value="">Myself (admin)</option>'+P.filter(function(u){return u.id!==me.id}).map(function(u){return '<option value="'+u.id+'">'+esc(u.full_name||u.email)+(u.pay_later?' — pays at month end':'')+(u.status==='blocked'?' — blocked':'')+'</option>'}).join('');
   if(keep)el.value=keep}
+var SAME_KEYS=['tin','owner','biz','type','issue','expiry'];
+function norm(v){return v==null?'':String(v).trim()}
+function sameAsSaved(d){return SAME_KEYS.every(function(k){return norm(d[k])===norm(k==='issue'||k==='expiry'?(val(k)||''):val(k))})}
 async function doSave(){
   if(!me||!prof)throw new Error('Please sign in first.');
   if(prof.status==='blocked')throw new Error('Your account is blocked until your payment is confirmed.');
@@ -416,7 +419,10 @@ async function doSave(){
   if(!row.license_no||!row.owner)throw new Error('Fill in the license number and the name first.');
   var r=await sb.from('licenses').insert(row);
   if(r.error){
-    if(r.error.code==='23505'){var x=await sb.from('licenses').select('id').eq('license_no',row.license_no).maybeSingle();if(x.data)return true;throw new Error('This license number is already used.')}
+    if(r.error.code==='23505'){
+      var x=await sb.from('licenses').select('tin,owner,biz,type,issue,expiry').eq('license_no',row.license_no).maybeSingle();
+      if(x.data&&(isAdmin()||sameAsSaved(x.data)))return true;
+      throw new Error(x.data?'This license number was already paid for with different details. Use a new license number (a new license needs a new payment), or put back the original details.':'This license number is already used.')}
     throw new Error(r.error.message)}
   await refresh();return true;
 }
@@ -650,7 +656,11 @@ if(window.matchMedia&&matchMedia('(pointer:fine)').matches)setInterval(function(
 window.addEventListener('pagehide',function(){hideS(true)});
 function gate(){return new Promise(function(res,rej){
   if(isAdmin()||(prof&&prof.pay_later)){res();return}
-  sb.from('licenses').select('id').eq('license_no',val('no').trim()).maybeSingle().then(function(x){if(x.data){res();return}openPay(res,rej)})})}
+  sb.from('licenses').select('tin,owner,biz,type,issue,expiry').eq('license_no',val('no').trim()).maybeSingle().then(function(x){
+    if(x.data){
+      if(sameAsSaved(x.data)){res();return}  // same license already paid for: download again
+      rej(new Error('This license number was already paid for with different details. Use a new license number (a new license needs a new payment), or put back the original details.'));return}
+    openPay(res,rej)})})}
 function openPay(res,rej){
   var box=$('pw'),m=$('pm'),go=$('pgo'),ph=$('pph'),cx=$('pcx'),stage='ask',timer=null,oid=null,stopped=false;
   function show(t,ok){m.textContent=t||'';m.className='lmsg'+(ok?' ok':'')}
