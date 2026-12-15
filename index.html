@@ -480,16 +480,15 @@ $('arimg').onclick=async function(){
     var ym=$('arm').value||today().slice(0,7),rows=[];
     lic.filter(function(r){return mk(r.made_at)===ym&&r.owed>0}).forEach(function(r){rows.push(r)});
     var byUser={};rows.forEach(function(r){var k=r.user_id;byUser[k]=byUser[k]||{owner:[],n:0,total:0};byUser[k].owner.push(r.owner);byUser[k].n++;byUser[k].total+=Number(r.owed)});
-    var html='<div style="font-family:Arial,sans-serif;background:#fff;color:#14202e;width:760px;padding:28px">'+
-      '<h2 style="margin:0 0 2px">Monthly report — '+mlabel(ym)+'</h2>'+
-      '<p style="color:#5b6b7c;margin:0 0 16px">Pay-at-month-end users and the licenses they generated</p>'+
-      '<table style="width:100%;border-collapse:collapse;font-size:14px">'+
-      '<thead><tr style="text-align:left;border-bottom:2px solid #14202e"><th style="padding:8px 6px">User</th><th style="padding:8px 6px">Licenses</th><th style="padding:8px 6px">Owed (TZS)</th><th style="padding:8px 6px">Names</th></tr></thead><tbody>';
-    var gt=0,gn=0;
-    Object.keys(byUser).forEach(function(k){var u=byUser[k];gt+=u.total;gn+=u.n;
-      html+='<tr style="border-bottom:1px solid #d5dce5"><td style="padding:8px 6px;vertical-align:top">'+esc(pmap[k]||'')+'</td><td style="padding:8px 6px;vertical-align:top">'+u.n+'</td><td style="padding:8px 6px;vertical-align:top">'+fmt(u.total)+'</td><td style="padding:8px 6px">'+u.owner.map(esc).join('<br>')+'</td></tr>'});
-    if(!Object.keys(byUser).length)html+='<tr><td colspan="4" style="padding:12px 6px">No pay-later licenses for this month.</td></tr>';
-    html+='</tbody></table><p style="margin-top:16px;font-weight:700">Total: '+gn+' licenses, TZS '+fmt(gt)+'</p></div>';
+    var gt=0,gn=0,keys=Object.keys(byUser),body='';
+    keys.forEach(function(k,ix){var u=byUser[k];gt+=u.total;gn+=u.n;
+      body+='<tr>'+cardTd(ix+1,{c:CK.mute})+cardTd(esc(pmap[k]||''),{b:1})+cardTd(u.n,{r:1})+cardTd('TZS '+fmt(u.total),{r:1,b:1})+
+        cardTd('<span style="font-size:12.5px;color:'+CK.mute+';line-height:1.5">'+u.owner.map(esc).join('<br>')+'</span>')+'</tr>'});
+    if(!keys.length)body='<tr><td colspan="5" style="padding:22px 12px;text-align:center;color:'+CK.mute+'">No pay-at-month-end licenses for this month.</td></tr>';
+    var html=cardWrap(cardHead('BUSINESS LICENSE GENERATOR','Monthly report','Pay-at-month-end users and the licenses they generated',mlabel(ym).toUpperCase())+
+      cardStats([{l:'Users',v:keys.length},{l:'Licenses',v:gn},{l:'Total owed',v:'TZS '+fmt(gt),hi:1}])+
+      cardTable([{t:'#'},{t:'User'},{t:'Licenses',r:1},{t:'Owed',r:1},{t:'Names'}],body)+
+      cardDue('Total to collect',gt,gn+' licenses from '+keys.length+' user'+(keys.length===1?'':'s'))+cardFoot());
     var host=document.createElement('div');host.style.cssText='position:fixed;left:-9999px;top:0';host.innerHTML=html;document.body.appendChild(host);
     await loadLib(H2C);
     var canvas=await html2canvas(host.firstChild,{scale:2,backgroundColor:'#ffffff'});
@@ -497,6 +496,37 @@ $('arimg').onclick=async function(){
     var a=document.createElement('a');a.href=canvas.toDataURL('image/png');a.download='Monthly-Report-'+ym+'.png';a.click();
   }catch(e){$('am').textContent='Could not make the image: '+(e.message||e)}
   btn.disabled=false;btn.textContent='Download monthly report (image)'};
+
+/* ---- shared design for the monthly report and the user bill images ---- */
+var CK={navy:'#0a3558',blue:'#0e6fb0',soft:'#eaf1f8',line:'#e3eaf2',mute:'#5b6b7c'};
+function cardWrap(inner){return '<div style="font-family:\'Segoe UI\',Arial,sans-serif;background:#e9eff6;padding:22px;width:860px;box-sizing:border-box;color:#14202e">'+
+  '<div style="background:#fff;border:1px solid #d5dfeb;border-radius:16px;overflow:hidden">'+inner+'</div></div>'}
+function cardHead(kicker,title,sub,pill){
+  return '<div style="background:linear-gradient(135deg,'+CK.navy+','+CK.blue+');color:#fff;padding:26px 30px 24px">'+
+    '<table style="width:100%;border-collapse:collapse"><tr><td style="vertical-align:top;border:0;padding:0;white-space:normal">'+
+    '<div style="font-size:11px;letter-spacing:2.4px;font-weight:700;opacity:.8">'+esc(kicker)+'</div>'+
+    '<div style="font-size:30px;font-weight:800;margin:6px 0 4px;line-height:1.15">'+esc(title)+'</div>'+
+    '<div style="font-size:14px;opacity:.92">'+sub+'</div></td>'+
+    '<td style="vertical-align:top;text-align:right;white-space:nowrap;border:0;padding:0"><span style="display:inline-block;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);border-radius:20px;padding:7px 16px;font-size:13px;font-weight:700;letter-spacing:1px">'+esc(pill)+'</span></td></tr></table></div>'+
+    '<div style="font-size:0;line-height:0;height:6px"><span style="display:inline-block;width:25%;height:6px;background:#1eb53a"></span><span style="display:inline-block;width:25%;height:6px;background:#fcd116"></span><span style="display:inline-block;width:25%;height:6px;background:#111"></span><span style="display:inline-block;width:25%;height:6px;background:#00a3dd"></span></div>'}
+function cardStats(items){var w=Math.floor(100/items.length),h='<div style="padding:22px 18px 4px"><table style="width:100%;border-collapse:separate;border-spacing:12px 0;font-size:14px"><tr>';
+  items.forEach(function(it){var hi=it.hi;
+    h+='<td style="width:'+w+'%;vertical-align:top;white-space:normal;border:0;border-radius:12px;padding:14px 16px;background:'+(hi?CK.navy:'#f3f7fb')+';color:'+(hi?'#fff':CK.navy)+'">'+
+      '<div style="font-size:11px;letter-spacing:1.1px;font-weight:700;text-transform:uppercase;color:'+(hi?'rgba(255,255,255,.8)':CK.mute)+'">'+esc(it.l)+'</div>'+
+      '<div style="font-size:24px;font-weight:800;margin-top:4px;white-space:nowrap">'+it.v+'</div></td>'});
+  return h+'</tr></table></div>'}
+function cardTable(cols,rowsHtml){
+  var th='';cols.forEach(function(c){th+='<th style="background:'+CK.soft+';color:'+CK.navy+';font-size:11px;letter-spacing:.9px;text-transform:uppercase;text-align:'+(c.r?'right':'left')+';padding:10px 12px;border:0;white-space:normal">'+esc(c.t)+'</th>'});
+  return '<div style="padding:16px 30px 4px"><table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr>'+th+'</tr></thead><tbody>'+rowsHtml+'</tbody></table></div>'}
+function cardTd(v,o){o=o||{};return '<td style="padding:11px 12px;vertical-align:top;white-space:normal;border:0;border-bottom:1px solid '+CK.line+';'+(o.r?'text-align:right;':'')+(o.b?'font-weight:700;':'')+(o.c?'color:'+o.c+';':'')+'">'+v+'</td>'}
+function cardPill(t){var m={Unpaid:['#fde8e8','#b42318'],Paid:['#dcf5e4','#1a7f3c'],Settled:['#dfeefb','#0e6fb0']}[t]||['#eee','#333'];
+  return '<span style="display:inline-block;background:'+m[0]+';color:'+m[1]+';border-radius:20px;padding:3px 11px;font-size:11.5px;font-weight:700">'+esc(t)+'</span>'}
+function cardFoot(){var d=new Date().toLocaleDateString('en-GB',{day:'numeric',month:'short',year:'numeric'});
+  return '<div style="padding:16px 30px 22px;font-size:12px;color:#7a8a9b;border-top:1px solid '+CK.line+';margin-top:14px">Generated '+d+' · Thank you for your business.</div>'}
+function cardDue(label,amount,note){var ok=!(amount>0);
+  return '<div style="margin:12px 30px 0;border-radius:12px;padding:16px 20px;background:'+(ok?'#e9f8ee':'#fff7dc')+';border:1px solid '+(ok?'#b7e4c4':'#f3dc8a')+'">'+
+    '<table style="width:100%;border-collapse:collapse"><tr><td style="vertical-align:middle;border:0;padding:0;white-space:normal"><div style="font-size:12px;letter-spacing:1.1px;font-weight:700;text-transform:uppercase;color:'+(ok?'#1a7f3c':'#8a5a00')+'">'+esc(ok?'All settled':label)+'</div>'+(note?'<div style="font-size:12.5px;color:'+CK.mute+';margin-top:3px">'+note+'</div>':'')+'</td>'+
+    '<td style="vertical-align:middle;text-align:right;font-size:28px;font-weight:800;border:0;padding:0;color:'+(ok?'#1a7f3c':CK.navy)+';white-space:nowrap">'+(ok?'✓':'TZS '+fmt(amount))+'</td></tr></table></div>'}
 function fillAru(){var el=$('aru'),keep=el.value,ym=$('arm').value||today().slice(0,7),n={};
   lic.forEach(function(r){if(mk(r.made_at)===ym)n[r.user_id]=(n[r.user_id]||0)+1});
   el.innerHTML='<option value="">Select a user…</option>'+P.map(function(u){return '<option value="'+u.id+'">'+esc(u.full_name||u.email)+' ('+(n[u.id]||0)+')</option>'}).join('');
@@ -508,20 +538,17 @@ async function userBill(uid){
   var rows=lic.filter(function(r){return r.user_id===uid&&mk(r.made_at)===ym}).sort(function(a,b){return new Date(a.made_at)-new Date(b.made_at)});
   if(!rows.length){m.textContent=(u.full_name||u.email)+' has no licenses in '+mlabel(ym)+'.';return}
   m.textContent='Preparing bill…';
-  var td='padding:8px 6px;vertical-align:top',tot=0,paid=0,body='';
+  var tot=0,paid=0,body='';
   rows.forEach(function(r,i){var owed=Number(r.owed)||0,st,amt;
     if(owed>0&&!r.settled){st='Unpaid';amt=owed;tot+=owed}
     else if(owed>0){st='Settled';amt=owed;paid+=owed}
     else{st='Paid';amt=Number(cfg.price)||0;paid+=amt}
-    body+='<tr style="border-bottom:1px solid #d5dce5"><td style="'+td+'">'+(i+1)+'</td><td style="'+td+'">'+esc(r.license_no)+'</td><td style="'+td+'">'+esc(r.owner)+'</td><td style="'+td+'">'+esc(r.biz)+'</td><td style="'+td+'">'+esc(r.issue||'')+'</td><td style="'+td+';text-align:right">'+fmt(amt)+'</td><td style="'+td+'">'+st+'</td></tr>'});
-  var html='<div style="font-family:Arial,sans-serif;background:#fff;color:#14202e;width:860px;padding:28px">'+
-    '<h2 style="margin:0 0 2px">Bill — '+mlabel(ym)+'</h2>'+
-    '<p style="margin:0 0 2px;font-size:16px;font-weight:700">'+esc(u.full_name||'')+'</p>'+
-    '<p style="color:#5b6b7c;margin:0 0 16px">'+esc(u.email||'')+'</p>'+
-    '<table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr style="text-align:left;border-bottom:2px solid #14202e"><th style="padding:8px 6px">#</th><th style="padding:8px 6px">License no.</th><th style="padding:8px 6px">Name</th><th style="padding:8px 6px">Business</th><th style="padding:8px 6px">Issued</th><th style="padding:8px 6px;text-align:right">Amount (TZS)</th><th style="padding:8px 6px">Status</th></tr></thead><tbody>'+body+'</tbody></table>'+
-    '<p style="margin:16px 0 2px">Licenses: <b>'+rows.length+'</b></p>'+
-    '<p style="margin:0 0 2px">Already paid / settled: <b>TZS '+fmt(paid)+'</b></p>'+
-    '<p style="margin:0;font-size:18px;font-weight:700">Amount to pay: TZS '+fmt(tot)+'</p></div>';
+    body+='<tr>'+cardTd(i+1,{c:CK.mute})+cardTd(esc(r.license_no),{b:1})+cardTd(esc(r.owner))+cardTd(esc(r.biz)+'<div style="font-size:12px;color:'+CK.mute+'">'+esc(r.issue||'')+'</div>')+cardTd('TZS '+fmt(amt),{r:1,b:1})+cardTd(cardPill(st))+'</tr>'});
+  var who=esc(u.full_name||u.email||'');
+  var html=cardWrap(cardHead('BUSINESS LICENSE GENERATOR','Bill — '+(u.full_name||u.email||''),esc(u.full_name?u.email||'':'')+(u.full_name&&u.email?' · ':'')+rows.length+' license'+(rows.length===1?'':'s')+' this month',mlabel(ym).toUpperCase())+
+    cardStats([{l:'Licenses',v:rows.length},{l:'Paid / settled',v:'TZS '+fmt(paid)},{l:'To pay',v:'TZS '+fmt(tot),hi:1}])+
+    cardTable([{t:'#'},{t:'License no.'},{t:'Name'},{t:'Business'},{t:'Amount',r:1},{t:'Status'}],body)+
+    cardDue('Amount to pay',tot,'Please pay by the end of the month')+cardFoot());
   var host=document.createElement('div');host.style.cssText='position:fixed;left:-9999px;top:0';host.innerHTML=html;document.body.appendChild(host);
   try{
     await loadLib(H2C);
